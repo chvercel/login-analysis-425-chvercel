@@ -200,6 +200,63 @@ def username_failure_rates(
             f"{r.TotalAttempts:,} | {r.FailedLogins:,} | {r.FailureRate * 100:.2f}% |"
         )
     lines.append("")
+
+    # Chart: top N as horizontal bars, colored by rule so the odd ones pop out.
+    #   red    = username not in employee_data.csv
+    #   orange = employee whose rate is an extreme outlier (> Q3 + 3 x IQR)
+    #   grey   = everyone else
+    rates = stats["FailureRate"]
+    q1, median, q3 = rates.quantile([0.25, 0.5, 0.75])
+    extreme = q3 + 3 * (q3 - q1)
+
+    colors = [
+        "#c0392b" if not r.IsEmployee
+        else "#e67e22" if r.FailureRate > extreme
+        else "#a6acaf"
+        for r in top.itertuples(index=False)
+    ]
+    fig, ax = plt.subplots(figsize=(9, 6.5))
+    y = range(len(top))
+    ax.barh(y, top["FailureRate"] * 100, color=colors)
+    ax.set_yticks(list(y))
+    ax.set_yticklabels(top["UserName"])
+    ax.invert_yaxis()  # highest rate on top
+    for i, r in enumerate(top.itertuples(index=False)):
+        ax.text(r.FailureRate * 100 + 0.8, i,
+                f"{r.FailureRate * 100:.1f}%  ({r.FailedLogins:,}/{r.TotalAttempts:,})",
+                va="center", fontsize=8)
+    ax.axvline(median * 100, color="#34495e", linestyle="--", linewidth=1)
+    ax.set_xlim(0, 118)
+    ax.set_xlabel("Failure rate (% of attempts that failed)")
+    ax.set_title(f"Top {top_n} usernames by login failure rate")
+    ax.spines[["top", "right"]].set_visible(False)
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+    ax.legend(
+        handles=[
+            Patch(color="#c0392b", label="Not in employee_data.csv"),
+            Patch(color="#e67e22", label=f"Employee, extreme outlier (> {extreme * 100:.1f}% = Q3 + 3×IQR)"),
+            Patch(color="#a6acaf", label="Employee"),
+            Line2D([], [], color="#34495e", linestyle="--", linewidth=1,
+                   label=f"Median of all {len(stats)} usernames ({median * 100:.1f}%)"),
+        ],
+        loc="lower right", fontsize=8, frameon=False,
+    )
+    fig.tight_layout()
+    CHARTS.mkdir(exist_ok=True)
+    chart_path = CHARTS / "failure_rate_by_username.png"
+    fig.savefig(chart_path, dpi=150)
+    plt.close(fig)
+
+    lines.append(f"![Top {top_n} usernames by login failure rate]({chart_path.relative_to(ROOT).as_posix()})")
+    lines.append("")
+    lines.append(
+        f"Chart colors are rule-based: red = username not in employee_data.csv; "
+        f"orange = employee with failure rate above Q3 + 3×IQR "
+        f"({q3 * 100:.2f}% + 3 × {(q3 - q1) * 100:.2f}% = {extreme * 100:.2f}%). "
+        f"Dashed line = median across all usernames ({median * 100:.2f}%)."
+    )
+    lines.append("")
     return lines
 
 

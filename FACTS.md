@@ -58,3 +58,7 @@ All 472 usernames that appear in the log (471 employees, 1 not in employee_data.
 | 13 | ZGirodias96 | Zollie Girodias | Yes | 2,090 | 816 | 39.04% |
 | 14 | LMaylor89 | Lyndell Maylor | Yes | 1,356 | 510 | 37.61% |
 | 15 | MForrestor62 | Marcello Forrestor | Yes | 1,161 | 427 | 36.78% |
+
+![Top 15 usernames by login failure rate](charts/failure_rate_by_username.png)
+
+Chart colors are rule-based: red = username not in employee_data.csv; orange = employee with failure rate above Q3 + 3×IQR (27.39% + 3 × 17.71% = 80.52%). Dashed line = median across all usernames (18.69%).
