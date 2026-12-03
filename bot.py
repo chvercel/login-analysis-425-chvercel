@@ -469,6 +469,115 @@ def missing_log_entries(logins: pd.DataFrame, top_n: int = 10) -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
+# Holidays -> holiday_summary.csv
+# --------------------------------------------------------------------------- #
+HOLIDAYS = {
+    "Memorial Day": "2022-05-30",
+    "Independence Day": "2022-07-04",
+    "Labor Day": "2022-09-05",
+    "Thanksgiving": "2022-11-24",
+}
+
+
+def holiday_logins(logins: pd.DataFrame) -> list[str]:
+    """Compare login volume on the four 2022 closed holidays to two baselines.
+
+    Baselines (both use non-holiday days only, so holidays don't drag them down):
+      * Open-day baseline  = mean attempts on the same weekday. What the day would
+        look like if the company had been open.
+      * Closed-day baseline = mean attempts on Sundays, the quietest day of the week.
+        What a day with the office closed normally looks like.
+    Also reports attempts from outside the United States separately, since a
+    burst of foreign traffic would otherwise hide inside the holiday total.
+    """
+    hol_dates = pd.to_datetime(list(HOLIDAYS.values()))
+    daily = logins.groupby("Date").agg(
+        Attempts=("LogEntry", "size"),
+        Successful=("LoginSuccess", lambda s: (s == "Success").sum()),
+        DistinctUsers=("UserName", "nunique"),
+        NonUS=("Country", lambda s: (s != "United States").sum()),
+    )
+    daily["DayOfWeek"] = daily.index.day_name()
+    normal = daily[~daily.index.isin(hol_dates)]
+    dow_mean = normal.groupby("DayOfWeek")["Attempts"].mean()
+    dow_min = normal.groupby("DayOfWeek")["Attempts"].min()
+    dow_n = normal.groupby("DayOfWeek")["Attempts"].size()
+    dow_users = normal.groupby("DayOfWeek")["DistinctUsers"].mean()
+    sun_mean = dow_mean["Sunday"]
+    sun_min = dow_min["Sunday"]
+
+    rows = []
+    for name, d in HOLIDAYS.items():
+        d = pd.Timestamp(d)
+        r = daily.loc[d]
+        top_foreign = logins[(logins["Date"] == d) & (logins["Country"] != "United States")]
+        rows.append({
+            "Holiday": name,
+            "Date": f"{d:%Y-%m-%d}",
+            "DayOfWeek": r.DayOfWeek,
+            "LoginAttempts": int(r.Attempts),
+            "Successful": int(r.Successful),
+            "Failed": int(r.Attempts - r.Successful),
+            "FailureRatePct": round((r.Attempts - r.Successful) / r.Attempts * 100, 2),
+            "DistinctUsers": int(r.DistinctUsers),
+            "AttemptsFromOutsideUS": int(r.NonUS),
+            "AttemptsUSOnly": int(r.Attempts - r.NonUS),
+            "SameWeekdayAvg_NonHoliday": round(dow_mean[r.DayOfWeek], 1),
+            "SameWeekdayMin_NonHoliday": int(dow_min[r.DayOfWeek]),
+            "SameWeekdayDaysInBaseline": int(dow_n[r.DayOfWeek]),
+            "SameWeekdayAvgUsers": round(dow_users[r.DayOfWeek], 1),
+            "PctOfSameWeekdayAvg": round(r.Attempts / dow_mean[r.DayOfWeek] * 100, 2),
+            "SundayAvg_ClosedDayBaseline": round(sun_mean, 1),
+            "SundayMin": int(sun_min),
+            "PctOfSundayAvg": round(r.Attempts / sun_mean * 100, 2),
+            "USOnlyPctOfSundayAvg": round((r.Attempts - r.NonUS) / sun_mean * 100, 2),
+            "FewerThanExpected": bool(r.Attempts < sun_mean),
+            "ForeignCountries": "; ".join(
+                f"{c} ({n:,})" for c, n in top_foreign["Country"].value_counts().items()
+            ) or None,
+            "ForeignTargetUsers": "; ".join(
+                f"{u} ({n:,})" for u, n in top_foreign["UserName"].value_counts().items()
+            ) or None,
+        })
+    summary = pd.DataFrame(rows)
+    out_path = ROOT / "holiday_summary.csv"
+    summary.to_csv(out_path, index=False)
+
+    lines = [
+        "## Holidays (company closed)",
+        "",
+        "**Expectation.** If closed, a holiday should look like a non-working day, so the "
+        f"main comparison is the **average non-holiday Sunday ({sun_mean:,.1f} attempts; "
+        f"lowest Sunday {sun_min:,})**, the quietest day of the week. The same-weekday "
+        "average shows what the day would have looked like if the company had been open. "
+        "Both baselines leave out the holidays themselves. "
+        f"Full comparison in [`{out_path.name}`]({out_path.name}).",
+        "",
+        "| Holiday | Date | Day | Attempts | Failed | Users | From outside US | "
+        "Same-weekday avg | % of same-weekday | % of Sunday avg | US-only % of Sunday avg |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in summary.itertuples(index=False):
+        lines.append(
+            f"| {r.Holiday} | {r.Date} | {r.DayOfWeek[:3]} | {r.LoginAttempts:,} | "
+            f"{r.Failed:,} ({r.FailureRatePct:.1f}%) | {r.DistinctUsers} | "
+            f"{r.AttemptsFromOutsideUS:,} | {r.SameWeekdayAvg_NonHoliday:,.1f} | "
+            f"{r.PctOfSameWeekdayAvg:.2f}% | {r.PctOfSundayAvg:.2f}% | {r.USOnlyPctOfSundayAvg:.2f}% |"
+        )
+    lines.append("")
+    for r in summary.itertuples(index=False):
+        if r.AttemptsFromOutsideUS:
+            lines.append(
+                f"- **{r.Holiday}:** {r.AttemptsFromOutsideUS:,} of {r.LoginAttempts:,} attempts "
+                f"came from outside the US — countries: {r.ForeignCountries}; "
+                f"usernames targeted: {r.ForeignTargetUsers}. "
+                f"Without them, {r.AttemptsUSOnly:,} attempts remain."
+            )
+    lines.append("")
+    return lines
+
+
+# --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
 def main() -> None:
@@ -493,6 +602,7 @@ def main() -> None:
     out += inactive_accounts(logins, employees)
     out += non_employee_logins(logins, employees)
     out += missing_log_entries(logins)
+    out += holiday_logins(logins)
 
     FACTS.write_text("\n".join(out), encoding="utf-8")
     print(f"Wrote {FACTS.relative_to(ROOT)}")

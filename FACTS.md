@@ -191,3 +191,16 @@ Usernames who most often **disappear on gap days** (share of days present in the
 | CWyant60 | 62.2% | 46.2% | 16.0 pts | 10.1 |
 | VMacAiline10 | 61.7% | 46.2% | 15.5 pts | 10.1 |
 | BGeikie1 | 69.0% | 53.8% | 15.2 pts | 25.5 |
+
+## Holidays (company closed)
+
+**Expectation.** If closed, a holiday should look like a non-working day, so the main comparison is the **average non-holiday Sunday (717.2 attempts; lowest Sunday 405)**, the quietest day of the week. The same-weekday average shows what the day would have looked like if the company had been open. Both baselines leave out the holidays themselves. Full comparison in [`holiday_summary.csv`](holiday_summary.csv).
+
+| Holiday | Date | Day | Attempts | Failed | Users | From outside US | Same-weekday avg | % of same-weekday | % of Sunday avg | US-only % of Sunday avg |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Memorial Day | 2022-05-30 | Mon | 164 | 30 (18.3%) | 114 | 0 | 8,094.8 | 2.03% | 22.87% | 22.87% |
+| Independence Day | 2022-07-04 | Mon | 8,533 | 8,458 (99.1%) | 73 | 8,444 | 8,094.8 | 105.41% | 1189.72% | 12.41% |
+| Labor Day | 2022-09-05 | Mon | 169 | 30 (17.8%) | 119 | 0 | 8,094.8 | 2.09% | 23.56% | 23.56% |
+| Thanksgiving | 2022-11-24 | Thu | 180 | 41 (22.8%) | 124 | 0 | 8,003.7 | 2.25% | 25.10% | 25.10% |
+
+- **Independence Day:** 8,444 of 8,533 attempts came from outside the US — countries: North Korea (8,444); usernames targeted: EJeanneau51 (8,444). Without them, 89 attempts remain.
