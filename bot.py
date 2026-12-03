@@ -381,6 +381,94 @@ def non_employee_logins(logins: pd.DataFrame, employees: pd.DataFrame) -> list[s
 
 
 # --------------------------------------------------------------------------- #
+# Missing LogEntry numbers -> missing_log_entries.csv (+ evidence on who)
+# --------------------------------------------------------------------------- #
+def missing_log_entries(logins: pd.DataFrame, top_n: int = 10) -> list[str]:
+    """LogEntry should rise by exactly 1. List every number missing between min and max.
+
+    Also computes raw evidence for the "who deleted them" question: the dates the
+    gaps fall on, and which usernames are unusually absent on exactly those dates.
+    """
+    log = logins.sort_values("LogEntry").reset_index(drop=True)
+    ids = log["LogEntry"]
+    full = pd.RangeIndex(ids.min(), ids.max() + 1)
+    missing = full.difference(pd.Index(ids))
+    out_path = ROOT / "missing_log_entries.csv"
+    pd.DataFrame({"LogEntry": missing}).to_csv(out_path, index=False)
+
+    # Each gap = a row whose LogEntry jumps by more than 1 from the previous row.
+    step = ids.diff()
+    gap_idx = log.index[step > 1]
+    n_gaps = len(gap_idx)
+    gap = pd.DataFrame({
+        "Date": log.loc[gap_idx, "Date"].values,           # date of the row after the gap
+        "PrevDate": log.loc[gap_idx - 1, "Date"].values,   # date of the row before it
+        "Missing": (step[gap_idx] - 1).astype(int).values,
+        "Hour": pd.to_datetime(log.loc[gap_idx - 1, "LoginTime"], format="%H:%M:%S").dt.hour.values,
+    })
+    assert gap["Missing"].sum() == len(missing)
+    gap_days = sorted(set(gap["Date"]) | set(gap["PrevDate"]))
+    per_day = gap.groupby("Date")["Missing"].sum()
+
+    lines = [
+        "## Missing LogEntry numbers",
+        "",
+        f"LogEntry runs from {ids.min():,} to {ids.max():,} ({len(full):,} numbers) but the log "
+        f"has {len(ids):,} rows (no duplicates: {ids.duplicated().sum() == 0}).",
+        "",
+        f"**Missing LogEntry numbers: {len(missing):,}** in {n_gaps} gaps "
+        f"(largest gap: {gap['Missing'].max()} consecutive). "
+        f"Full list in [`{out_path.name}`]({out_path.name}), sorted ascending.",
+        "",
+        f"Gaps fall on only **{len(gap_days)} dates**, and only between "
+        f"{gap['Hour'].min():02d}:00 and {gap['Hour'].max():02d}:59:",
+        "",
+        "| Date | Day | Missing entries |",
+        "|---|---|---:|",
+    ]
+    for day in gap_days:
+        lines.append(f"| {day:%Y-%m-%d} | {day:%a} | {int(per_day.get(day, 0)):,} |")
+    lines.append("")
+
+    # Evidence: for each username, how often they appear on gap days vs. other
+    # days within their own first-to-last-login span. A user whose records were
+    # deleted would vanish on gap days despite normally being present.
+    all_days = pd.Index(sorted(log["Date"].unique()))
+    gap_set = set(gap_days)
+    rows = []
+    for user, days in log.groupby("UserName")["Date"]:
+        present = set(days)
+        span = all_days[(all_days >= days.min()) & (all_days <= days.max())]
+        g = [d for d in span if d in gap_set]
+        ng = [d for d in span if d not in gap_set]
+        if len(g) < len(gap_days) or not ng:   # only users active across every gap day's span
+            continue
+        rate_g = sum(d in present for d in g) / len(g)
+        rate_ng = sum(d in present for d in ng) / len(ng)
+        per_active_day = len(days) / len(present)
+        rows.append((user, rate_ng, rate_g, rate_ng - rate_g, per_active_day))
+    ev = pd.DataFrame(rows, columns=["UserName", "NonGap", "Gap", "Drop", "PerDay"])
+    ev = ev.sort_values(["Drop", "UserName"], ascending=[False, True]).head(top_n)
+
+    lines += [
+        f"Usernames who most often **disappear on gap days** (share of days present in the log, "
+        f"gap days vs. all other days in that user's first-to-last-login span; top {top_n}). "
+        f"For comparison: {len(missing):,} missing ÷ {len(gap_days)} gap days = "
+        f"{len(missing) / len(gap_days):.1f} per day.",
+        "",
+        "| UserName | Present on non-gap days | Present on gap days | Drop | Avg attempts per active day |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for r in ev.itertuples(index=False):
+        lines.append(
+            f"| {r.UserName} | {r.NonGap * 100:.1f}% | {r.Gap * 100:.1f}% | "
+            f"{r.Drop * 100:.1f} pts | {r.PerDay:.1f} |"
+        )
+    lines.append("")
+    return lines
+
+
+# --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
 def main() -> None:
@@ -404,6 +492,7 @@ def main() -> None:
     out += post_termination_logins(logins, employees)
     out += inactive_accounts(logins, employees)
     out += non_employee_logins(logins, employees)
+    out += missing_log_entries(logins)
 
     FACTS.write_text("\n".join(out), encoding="utf-8")
     print(f"Wrote {FACTS.relative_to(ROOT)}")

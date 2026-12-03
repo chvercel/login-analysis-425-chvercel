@@ -152,3 +152,42 @@ Failures by country (42 countries):
 | Denmark | 1 | 0.08% |
 | Philippines | 1 | 0.08% |
 | Vietnam | 1 | 0.08% |
+
+## Missing LogEntry numbers
+
+LogEntry runs from 5,042,020 to 6,334,638 (1,292,619 numbers) but the log has 1,292,180 rows (no duplicates: True).
+
+**Missing LogEntry numbers: 439** in 418 gaps (largest gap: 3 consecutive). Full list in [`missing_log_entries.csv`](missing_log_entries.csv), sorted ascending.
+
+Gaps fall on only **13 dates**, and only between 11:00 and 23:59:
+
+| Date | Day | Missing entries |
+|---|---|---:|
+| 2022-05-28 | Sat | 36 |
+| 2022-05-30 | Mon | 1 |
+| 2022-05-31 | Tue | 20 |
+| 2022-06-01 | Wed | 56 |
+| 2022-06-02 | Thu | 32 |
+| 2022-06-07 | Tue | 32 |
+| 2022-08-02 | Tue | 24 |
+| 2022-08-03 | Wed | 44 |
+| 2022-08-04 | Thu | 63 |
+| 2022-08-05 | Fri | 12 |
+| 2022-08-06 | Sat | 16 |
+| 2022-08-08 | Mon | 58 |
+| 2022-08-09 | Tue | 45 |
+
+Usernames who most often **disappear on gap days** (share of days present in the log, gap days vs. all other days in that user's first-to-last-login span; top 10). For comparison: 439 missing ÷ 13 gap days = 33.8 per day.
+
+| UserName | Present on non-gap days | Present on gap days | Drop | Avg attempts per active day |
+|---|---:|---:|---:|---:|
+| DSketch54 | 61.6% | 0.0% | 61.6 pts | 34.5 |
+| MSwithenby12 | 70.5% | 46.2% | 24.3 pts | 12.7 |
+| BDysert16 | 65.0% | 46.2% | 18.8 pts | 11.3 |
+| DLibreros54 | 65.0% | 46.2% | 18.8 pts | 10.5 |
+| MCowdray63 | 64.5% | 46.2% | 18.3 pts | 9.2 |
+| BFredy3 | 64.0% | 46.2% | 17.8 pts | 9.1 |
+| LMeddows70 | 62.8% | 46.2% | 16.7 pts | 8.5 |
+| CWyant60 | 62.2% | 46.2% | 16.0 pts | 10.1 |
+| VMacAiline10 | 61.7% | 46.2% | 15.5 pts | 10.1 |
+| BGeikie1 | 69.0% | 53.8% | 15.2 pts | 25.5 |
