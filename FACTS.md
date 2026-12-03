@@ -62,3 +62,93 @@ All 472 usernames that appear in the log (471 employees, 1 not in employee_data.
 ![Top 15 usernames by login failure rate](charts/failure_rate_by_username.png)
 
 Chart colors are rule-based: red = username not in employee_data.csv; orange = employee with failure rate above Q3 + 3×IQR (27.39% + 3 × 17.71% = 80.52%). Dashed line = median across all usernames (18.69%).
+
+## Logins after termination
+
+**Logins dated 1+ day after the employee's EndDate:** 4,595 (by 5 former employees). Full list in [`post_termination_logins.csv`](post_termination_logins.csv) — columns LogEntry, EmployeeName, EndDate, LoginDate, LoginSuccess, sorted by LogEntry ascending.
+
+| UserName | EmployeeName | EndDate | First login after | Last login after | Logins | Successful | Failed |
+|---|---|---|---|---|---:|---:|---:|
+| KMathwen54 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | 2022-11-30 | 3,255 | 2,289 | 966 |
+| BAldington1 | Bancroft Aldington | 2022-10-04 | 2022-10-05 | 2022-11-29 | 458 | 379 | 79 |
+| DOlech99 | Dennie Olech | 2022-09-28 | 2022-09-29 | 2022-11-30 | 440 | 409 | 31 |
+| HMacMenamin51 | Hugues MacMenamin | 2022-11-18 | 2022-11-21 | 2022-11-30 | 319 | 239 | 80 |
+| RGiannoni72 | Richard Giannoni | 2022-11-22 | 2022-11-23 | 2022-11-30 | 123 | 97 | 26 |
+
+First 10 rows of the list:
+
+| LogEntry | EmployeeName | EndDate | LoginDate | LoginSuccess |
+|---|---|---|---|---|
+| 5046603 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Success |
+| 5046729 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+| 5046733 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+| 5046741 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Success |
+| 5047269 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+| 5047279 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+| 5047291 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+| 5047297 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Success |
+| 5047319 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Success |
+| 5047833 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+
+## Inactive accounts (not terminated, 30+ days since last login)
+
+Of 466 current employees (blank EndDate) with at least one login, **2** last logged in 30+ days before 2022-12-01. TimeToLogin = days from last login to that date.
+
+| UserName | LastLoginDate | TimeToLogin |
+|---|---|---:|
+| AFilon70 | 2022-08-16 | 107 |
+| EJeanneau51 | 2022-10-17 | 45 |
+
+## Logins by usernames not in the employee file
+
+**Attempts with no matching employee:** 1,277 — usernames: `Admin` (1,277)
+
+- Succeeded: **0**
+- Failed: **1,277**
+
+Failures by country (42 countries):
+
+| Country | Failed attempts | Share of failures |
+|---|---:|---:|
+| China | 220 | 17.23% |
+| Canada | 168 | 13.16% |
+| Germany | 159 | 12.45% |
+| United Kingdom | 96 | 7.52% |
+| Taiwan | 63 | 4.93% |
+| Australia | 56 | 4.39% |
+| Hong Kong S.A.R. | 55 | 4.31% |
+| South Korea | 51 | 3.99% |
+| Netherlands | 42 | 3.29% |
+| Italy | 40 | 3.13% |
+| India | 39 | 3.05% |
+| Japan | 32 | 2.51% |
+| Belgium | 31 | 2.43% |
+| Colombia | 21 | 1.64% |
+| Switzerland | 20 | 1.57% |
+| Israel | 18 | 1.41% |
+| Mexico | 17 | 1.33% |
+| Spain | 16 | 1.25% |
+| Thailand | 13 | 1.02% |
+| Turkey | 13 | 1.02% |
+| Sweden | 10 | 0.78% |
+| France | 9 | 0.70% |
+| New Zealand | 9 | 0.70% |
+| Austria | 8 | 0.63% |
+| Finland | 6 | 0.47% |
+| Russia | 6 | 0.47% |
+| Brazil | 5 | 0.39% |
+| Greece | 5 | 0.39% |
+| Kenya | 5 | 0.39% |
+| Malaysia | 5 | 0.39% |
+| Norway | 5 | 0.39% |
+| Trinidad and Tobago | 5 | 0.39% |
+| Bahamas | 4 | 0.31% |
+| Costa Rica | 4 | 0.31% |
+| Czechia | 4 | 0.31% |
+| Guatemala | 4 | 0.31% |
+| Ireland | 4 | 0.31% |
+| Uruguay | 4 | 0.31% |
+| Chile | 2 | 0.16% |
+| Denmark | 1 | 0.08% |
+| Philippines | 1 | 0.08% |
+| Vietnam | 1 | 0.08% |

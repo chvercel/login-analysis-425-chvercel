@@ -261,6 +261,126 @@ def username_failure_rates(
 
 
 # --------------------------------------------------------------------------- #
+# Post-termination logins -> post_termination_logins.csv
+# --------------------------------------------------------------------------- #
+def post_termination_logins(logins: pd.DataFrame, employees: pd.DataFrame) -> list[str]:
+    """Every login whose Date is 1+ day after the employee's EndDate.
+
+    Inner join (needs an employee record AND a login). A null EndDate means
+    still employed, so the comparison is null and the row is excluded -- the
+    blank is never treated as a date or as 0. Logins ON the EndDate are not
+    flagged (0 days after).
+    """
+    m = logins.merge(employees, on="UserName", how="inner")
+    days_after = (m["Date"] - m["EndDate"]).dt.days  # NaN where EndDate is null
+    flagged = m[days_after >= 1].copy()
+    flagged["EmployeeName"] = flagged["FirstName"] + " " + flagged["LastName"]
+    flagged = flagged.rename(columns={"Date": "LoginDate"}).sort_values("LogEntry")
+    cols = ["LogEntry", "EmployeeName", "EndDate", "LoginDate", "LoginSuccess"]
+    out = flagged[cols].copy()
+    for c in ("EndDate", "LoginDate"):
+        out[c] = out[c].dt.strftime("%Y-%m-%d")
+    out_path = ROOT / "post_termination_logins.csv"
+    out.to_csv(out_path, index=False)
+
+    lines = [
+        "## Logins after termination",
+        "",
+        f"**Logins dated 1+ day after the employee's EndDate:** {len(out):,} "
+        f"(by {flagged['UserName'].nunique()} former employees). "
+        f"Full list in [`{out_path.name}`]({out_path.name}) — columns "
+        + ", ".join(cols) + ", sorted by LogEntry ascending.",
+        "",
+        "| UserName | EmployeeName | EndDate | First login after | Last login after | Logins | Successful | Failed |",
+        "|---|---|---|---|---|---:|---:|---:|",
+    ]
+    summary = (
+        flagged.groupby(["UserName", "EmployeeName", "EndDate"])
+        .agg(First=("LoginDate", "min"), Last=("LoginDate", "max"),
+             Logins=("LogEntry", "size"),
+             Success=("LoginSuccess", lambda s: (s == "Success").sum()))
+        .reset_index().sort_values("Logins", ascending=False)
+    )
+    for r in summary.itertuples(index=False):
+        lines.append(
+            f"| {r.UserName} | {r.EmployeeName} | {r.EndDate:%Y-%m-%d} | {r.First:%Y-%m-%d} | "
+            f"{r.Last:%Y-%m-%d} | {r.Logins:,} | {r.Success:,} | {r.Logins - r.Success:,} |"
+        )
+    lines += ["", "First 10 rows of the list:", "", "| " + " | ".join(cols) + " |",
+              "|" + "---|" * len(cols)]
+    for r in out.head(10).itertuples(index=False):
+        lines.append("| " + " | ".join(str(v) for v in r) + " |")
+    lines.append("")
+    return lines
+
+
+# --------------------------------------------------------------------------- #
+# Inactive accounts (not terminated, 30+ days since last login)
+# --------------------------------------------------------------------------- #
+def inactive_accounts(logins: pd.DataFrame, employees: pd.DataFrame) -> list[str]:
+    """Current employees (null EndDate) with 1+ login whose last login is 30+ days before TODAY.
+
+    Inner join: employees with no logins at all have no LastLoginDate (null),
+    so they are excluded rather than given a made-up gap.
+    """
+    current = employees[employees["EndDate"].isna()]
+    last = logins.groupby("UserName")["Date"].max().rename("LastLoginDate")
+    a = current[["UserName"]].merge(last, left_on="UserName", right_index=True, how="inner")
+    a["TimeToLogin"] = (TODAY - a["LastLoginDate"]).dt.days
+    flagged = a[a["TimeToLogin"] >= 30].sort_values(
+        ["TimeToLogin", "UserName"], ascending=[False, True]
+    )
+
+    lines = [
+        "## Inactive accounts (not terminated, 30+ days since last login)",
+        "",
+        f"Of {len(a):,} current employees (blank EndDate) with at least one login, "
+        f"**{len(flagged)}** last logged in 30+ days before {TODAY:%Y-%m-%d}. "
+        "TimeToLogin = days from last login to that date.",
+        "",
+        "| UserName | LastLoginDate | TimeToLogin |",
+        "|---|---|---:|",
+    ]
+    for r in flagged.itertuples(index=False):
+        lines.append(f"| {r.UserName} | {r.LastLoginDate:%Y-%m-%d} | {r.TimeToLogin} |")
+    lines.append("")
+    return lines
+
+
+# --------------------------------------------------------------------------- #
+# Non-employee logins
+# --------------------------------------------------------------------------- #
+def non_employee_logins(logins: pd.DataFrame, employees: pd.DataFrame) -> list[str]:
+    """Attempts whose UserName has no match in employee_data.csv (left anti-join)."""
+    ne = logins[~logins["UserName"].isin(employees["UserName"])]
+    n_success = (ne["LoginSuccess"] == "Success").sum()
+    n_fail = (ne["LoginSuccess"] == "Failure").sum()
+    fails = ne[ne["LoginSuccess"] == "Failure"]
+    by_country = fails["Country"].value_counts(dropna=False)
+    by_country = by_country.sort_index().sort_values(ascending=False, kind="mergesort")
+
+    users = ", ".join(f"`{u}` ({n:,})" for u, n in ne["UserName"].value_counts().items())
+    lines = [
+        "## Logins by usernames not in the employee file",
+        "",
+        f"**Attempts with no matching employee:** {len(ne):,} — usernames: {users}",
+        "",
+        f"- Succeeded: **{n_success:,}**",
+        f"- Failed: **{n_fail:,}**",
+        "",
+        f"Failures by country ({by_country.size} countries):",
+        "",
+        "| Country | Failed attempts | Share of failures |",
+        "|---|---:|---:|",
+    ]
+    for country, n in by_country.items():
+        label = country if pd.notna(country) else "_(null)_"
+        lines.append(f"| {label} | {n:,} | {n / n_fail * 100:.2f}% |")
+    lines.append("")
+    return lines
+
+
+# --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
 def main() -> None:
@@ -281,6 +401,9 @@ def main() -> None:
     out += part2_basic_facts(logins, employees)
     out += employee_login_totals(logins, employees)
     out += username_failure_rates(logins, employees)
+    out += post_termination_logins(logins, employees)
+    out += inactive_accounts(logins, employees)
+    out += non_employee_logins(logins, employees)
 
     FACTS.write_text("\n".join(out), encoding="utf-8")
     print(f"Wrote {FACTS.relative_to(ROOT)}")
