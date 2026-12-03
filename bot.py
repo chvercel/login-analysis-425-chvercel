@@ -156,6 +156,54 @@ def employee_login_totals(logins: pd.DataFrame, employees: pd.DataFrame) -> list
 
 
 # --------------------------------------------------------------------------- #
+# Failure rate by username (every username in the log)
+# --------------------------------------------------------------------------- #
+def username_failure_rates(
+    logins: pd.DataFrame, employees: pd.DataFrame, top_n: int = 15
+) -> list[str]:
+    """Failure rate (failed / total attempts) for every username in the log.
+
+    Driven from the log, then LEFT JOINed to employees so non-employee usernames
+    are kept. Their EmployeeName stays null (shown blank) -- not filled in.
+    """
+    stats = logins.groupby("UserName").agg(
+        TotalAttempts=("LoginSuccess", "size"),
+        FailedLogins=("LoginSuccess", lambda s: (s == "Failure").sum()),
+    ).reset_index()
+    stats["FailureRate"] = stats["FailedLogins"] / stats["TotalAttempts"]
+
+    names = employees[["UserName", "FirstName", "LastName"]].copy()
+    names["EmployeeName"] = names["FirstName"] + " " + names["LastName"]
+    stats = stats.merge(names[["UserName", "EmployeeName"]], on="UserName", how="left")
+    stats["IsEmployee"] = stats["EmployeeName"].notna()
+
+    stats = stats.sort_values(
+        ["FailureRate", "UserName"], ascending=[False, True], kind="mergesort"
+    )
+    top = stats.head(top_n)
+
+    lines = [
+        "## Failure rate by username",
+        "",
+        f"All {len(stats):,} usernames that appear in the log "
+        f"({stats['IsEmployee'].sum():,} employees, {(~stats['IsEmployee']).sum():,} not in "
+        "employee_data.csv). Failure rate = failed ÷ total attempts. "
+        f"Top {top_n}, sorted by failure rate descending:",
+        "",
+        "| # | UserName | EmployeeName | Employee? | Total attempts | Failed | Failure rate |",
+        "|---:|---|---|---|---:|---:|---:|",
+    ]
+    for rank, r in enumerate(top.itertuples(index=False), start=1):
+        name = r.EmployeeName if pd.notna(r.EmployeeName) else "_(null — not an employee)_"
+        lines.append(
+            f"| {rank} | {r.UserName} | {name} | {'Yes' if r.IsEmployee else 'No'} | "
+            f"{r.TotalAttempts:,} | {r.FailedLogins:,} | {r.FailureRate * 100:.2f}% |"
+        )
+    lines.append("")
+    return lines
+
+
+# --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
 def main() -> None:
@@ -175,6 +223,7 @@ def main() -> None:
     ]
     out += part2_basic_facts(logins, employees)
     out += employee_login_totals(logins, employees)
+    out += username_failure_rates(logins, employees)
 
     FACTS.write_text("\n".join(out), encoding="utf-8")
     print(f"Wrote {FACTS.relative_to(ROOT)}")
