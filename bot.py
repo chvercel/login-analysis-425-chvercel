@@ -112,6 +112,50 @@ def part2_basic_facts(logins: pd.DataFrame, employees: pd.DataFrame) -> list[str
 
 
 # --------------------------------------------------------------------------- #
+# Employee login totals -> employee_logins.csv
+# --------------------------------------------------------------------------- #
+def employee_login_totals(logins: pd.DataFrame, employees: pd.DataFrame) -> list[str]:
+    """Successful/failed login totals for EVERY employee; write employee_logins.csv.
+
+    Left join from employee_data.csv, so employees who never appear in the log
+    are kept. For them the join yields null counts; the question asks for 0 in
+    that case, and a count of zero attempts is a real zero (not missing data),
+    so those nulls -- and only those -- are filled with 0. Log usernames that
+    are not employees are dropped by the left join.
+    """
+    counts = (
+        logins.groupby(["UserName", "LoginSuccess"]).size().unstack()
+        .rename(columns={"Success": "SuccessfulLogins", "Failure": "FailedLogins"})
+    )
+    table = employees[["UserName", "FirstName", "LastName"]].merge(
+        counts, on="UserName", how="left"
+    )
+    never_logged = table[["SuccessfulLogins", "FailedLogins"]].isna().all(axis=1).sum()
+    for col in ("SuccessfulLogins", "FailedLogins"):
+        table[col] = table[col].fillna(0).astype(int)
+    table["EmployeeName"] = table["FirstName"] + " " + table["LastName"]
+    table = table[["UserName", "EmployeeName", "SuccessfulLogins", "FailedLogins"]]
+    # UserName as tie-breaker so the file is identical on every run.
+    table = table.sort_values(
+        ["SuccessfulLogins", "UserName"], ascending=[False, True], kind="mergesort"
+    )
+
+    out_path = ROOT / "employee_logins.csv"
+    table.to_csv(out_path, index=False)
+
+    return [
+        "## Employee login totals",
+        "",
+        f"**Rows in `{out_path.name}`:** {len(table):,} (one per employee in employee_data.csv)",
+        "",
+        f"- Left join employee_data.csv → login_log.csv.gz; sorted by SuccessfulLogins descending.",
+        f"- {len(table) - never_logged:,} employees have at least one attempt in the log; "
+        f"{never_logged:,} have none and show 0 successful / 0 failed.",
+        "",
+    ]
+
+
+# --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
 def main() -> None:
@@ -130,6 +174,7 @@ def main() -> None:
         "",
     ]
     out += part2_basic_facts(logins, employees)
+    out += employee_login_totals(logins, employees)
 
     FACTS.write_text("\n".join(out), encoding="utf-8")
     print(f"Wrote {FACTS.relative_to(ROOT)}")
