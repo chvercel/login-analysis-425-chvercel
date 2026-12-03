@@ -1,15 +1,15 @@
 # Findings and Interpretation
 
-**Course/NetID:** [fill in, e.g. "ACC 625, jsmith22"]
+425/chvercel [fill in, e.g. "ACC 625, jsmith22"]
 
 This file is entirely yours — `bot.py` never reads or writes it. `FACTS.md`, the CSVs, and the charts are the computed half of this lab; this file is the judgment half. Replace every bracketed placeholder below with your actual answer. A few sentences per item is normally enough.
 
 ## Part 2 — Logins by day of week
 
-[Does the day-of-week pattern make sense? Does the chart make anything easier to see than the numbers alone?]
+The majority of the logins occur during the weekday while there is a stark dropoff during the weekend. Tuesday and Wendsenday have the highest number of logins on average throughout the week. With EJEEANNEAU21 second on the list. 
 
 ## Part 3 — The failure-rate list
-
+The highest failure rate is admin with the majority of empoloyees well below that rate of 100%
 [What did you notice at the very top of the username failure-rate ranking, and why is it suspicious?]
 
 **Post-termination logins:** [A sentence or two describing what you found.]
