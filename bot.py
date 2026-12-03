@@ -565,6 +565,57 @@ def holiday_logins(logins: pd.DataFrame) -> list[str]:
             f"{r.PctOfSameWeekdayAvg:.2f}% | {r.PctOfSundayAvg:.2f}% | {r.USOnlyPctOfSundayAvg:.2f}% |"
         )
     lines.append("")
+
+    # Chart: per holiday, actual attempts (US vs outside-US stacked) beside the
+    # Sunday baseline. The y-axis is capped so the small bars stay readable; any
+    # bar taller than the cap is cut off, marked, and labeled with its true total.
+    import numpy as np
+    x = np.arange(len(summary))
+    w = 0.38
+    cap = max(sun_mean, summary["AttemptsUSOnly"].max()) * 1.6
+    us = summary["AttemptsUSOnly"].to_numpy()
+    foreign = summary["AttemptsFromOutsideUS"].to_numpy()
+    fig, ax = plt.subplots(figsize=(9, 5.2))
+    ax.bar(x - w / 2, np.minimum(us, cap), w, color="#3b6ea5", label="Actual — from US")
+    ax.bar(x - w / 2, np.clip(foreign, 0, cap - np.minimum(us, cap)), w,
+           bottom=np.minimum(us, cap), color="#c0392b", label="Actual — from outside US")
+    ax.bar(x + w / 2, [sun_mean] * len(x), w, color="#bdc3c7",
+           label=f"Baseline — avg non-holiday Sunday ({sun_mean:,.0f})")
+    for i, r in enumerate(summary.itertuples(index=False)):
+        total = r.LoginAttempts
+        if total > cap:
+            # zig-zag break marker near the top of the clipped bar
+            xs = np.linspace(i - w, i, 7)
+            ys = cap * 0.93 + np.array([0, 1, -1, 1, -1, 1, 0]) * cap * 0.012
+            ax.fill_between(xs, ys - cap * 0.012, ys + cap * 0.012, color="white", zorder=3)
+            ax.text(i - w / 2, cap * 1.01,
+                    f"{total:,} total ↑ (bar cut off)\n{r.AttemptsFromOutsideUS:,} from {r.ForeignCountries.split(' (')[0]}\n"
+                    f"{r.AttemptsUSOnly:,} from US",
+                    ha="center", va="bottom", fontsize=8, color="#c0392b")
+        else:
+            ax.text(i - w / 2, total + cap * 0.01, f"{total:,}", ha="center", va="bottom", fontsize=9)
+        ax.text(i + w / 2, sun_mean + cap * 0.01, f"{sun_mean:,.0f}", ha="center",
+                va="bottom", fontsize=8, color="#566573")
+    ax.set_xticks(x)
+    ax.set_xticklabels([f"{r.Holiday}\n{r.Date} ({r.DayOfWeek[:3]})" for r in summary.itertuples()])
+    ax.set_ylim(0, cap * 1.25)
+    ax.set_ylabel("Login attempts")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
+    ax.set_title("Holiday login attempts vs. a normal closed day (Sunday average)")
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(loc="upper right", fontsize=8, frameon=False)
+    fig.tight_layout()
+    CHARTS.mkdir(exist_ok=True)
+    chart_path = CHARTS / "holiday_logins_vs_baseline.png"
+    fig.savefig(chart_path, dpi=150)
+    plt.close(fig)
+    lines.append(f"![Holiday login attempts vs. Sunday baseline]({chart_path.relative_to(ROOT).as_posix()})")
+    lines.append("")
+    lines.append(
+        f"Chart: y-axis capped at {cap * 1.25:,.0f} so the small bars stay readable; a bar cut off "
+        "at the cap is marked with a break and labeled with its true total."
+    )
+    lines.append("")
     for r in summary.itertuples(index=False):
         if r.AttemptsFromOutsideUS:
             lines.append(

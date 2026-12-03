@@ -203,4 +203,8 @@ Usernames who most often **disappear on gap days** (share of days present in the
 | Labor Day | 2022-09-05 | Mon | 169 | 30 (17.8%) | 119 | 0 | 8,094.8 | 2.09% | 23.56% | 23.56% |
 | Thanksgiving | 2022-11-24 | Thu | 180 | 41 (22.8%) | 124 | 0 | 8,003.7 | 2.25% | 25.10% | 25.10% |
 
+![Holiday login attempts vs. Sunday baseline](charts/holiday_logins_vs_baseline.png)
+
+Chart: y-axis capped at 1,434 so the small bars stay readable; a bar cut off at the cap is marked with a break and labeled with its true total.
+
 - **Independence Day:** 8,444 of 8,533 attempts came from outside the US — countries: North Korea (8,444); usernames targeted: EJeanneau51 (8,444). Without them, 89 attempts remain.
