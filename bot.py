@@ -12,6 +12,7 @@ import matplotlib
 
 matplotlib.use("Agg")  # write PNGs without needing a display
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent
@@ -569,7 +570,6 @@ def holiday_logins(logins: pd.DataFrame) -> list[str]:
     # Chart: per holiday, actual attempts (US vs outside-US stacked) beside the
     # Sunday baseline. The y-axis is capped so the small bars stay readable; any
     # bar taller than the cap is cut off, marked, and labeled with its true total.
-    import numpy as np
     x = np.arange(len(summary))
     w = 0.38
     cap = max(sun_mean, summary["AttemptsUSOnly"].max()) * 1.6
@@ -629,6 +629,158 @@ def holiday_logins(logins: pd.DataFrame) -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
+# Travel distance between consecutive U.S. logins -> distance_flags.csv
+# --------------------------------------------------------------------------- #
+EARTH_RADIUS_MI = 3958.8
+MIN_MOVE_MI = 50        # ignore smaller moves: lat/long are approximate (city-level)
+DRIVE_MPH = 65          # sustained highway driving speed
+FLIGHT_MPH = 500        # commercial jet, gate to gate
+FLIGHT_OVERHEAD_H = 3   # getting to the airport, security, boarding, deplaning
+
+
+def travel_distance_flags(logins: pd.DataFrame, employees: pd.DataFrame) -> list[str]:
+    """Compare location and time between each username's consecutive U.S. logins.
+
+    Expectation: between two logins a person can only cover as much ground as
+    they could actually travel in the time between them. For each pair:
+      * DriveHoursNeeded  = miles / DRIVE_MPH
+      * FlightHoursNeeded = miles / FLIGHT_MPH + FLIGHT_OVERHEAD_H
+    A pair is FLAGGED when the user moved >= MIN_MOVE_MI and the time between the
+    logins is shorter than the drive would take -- i.e. they could not have driven
+    it and would have needed a flight. A flagged pair is PHYSICALLY IMPOSSIBLE
+    if the time is also shorter than the flight would take.
+    """
+    us = logins[logins["Country"] == "United States"].copy()
+    us["Timestamp"] = pd.to_datetime(
+        us["Date"].dt.strftime("%Y-%m-%d") + " " + us["LoginTime"], format="%Y-%m-%d %H:%M:%S"
+    )
+    # Consecutive = by actual time of attempt (LogEntry breaks ties).
+    us = us.sort_values(["UserName", "Timestamp", "LogEntry"])
+    keep = ["LogEntry", "Timestamp", "LoginSuccess", "IPAddress", "Latitude", "Longitude", "State"]
+    prev = us.groupby("UserName")[keep].shift()
+    pairs = us[["UserName"] + keep].join(prev.add_prefix("Prev"))
+    pairs = pairs.dropna(subset=["PrevLogEntry"])
+
+    lat1, lon1, lat2, lon2 = (np.radians(pairs[c]) for c in
+                              ("PrevLatitude", "PrevLongitude", "Latitude", "Longitude"))
+    a = (np.sin((lat2 - lat1) / 2) ** 2
+         + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2)
+    pairs["DistanceMiles"] = 2 * EARTH_RADIUS_MI * np.arcsin(np.sqrt(a))
+    pairs["HoursBetween"] = (pairs["Timestamp"] - pairs["PrevTimestamp"]).dt.total_seconds() / 3600
+    pairs["DriveHoursNeeded"] = pairs["DistanceMiles"] / DRIVE_MPH
+    pairs["FlightHoursNeeded"] = pairs["DistanceMiles"] / FLIGHT_MPH + FLIGHT_OVERHEAD_H
+    moved = pairs["DistanceMiles"] >= MIN_MOVE_MI
+
+    flagged = pairs[moved & (pairs["HoursBetween"] < pairs["DriveHoursNeeded"])].copy()
+    flagged["ImpliedMPH"] = flagged["DistanceMiles"] / flagged["HoursBetween"]
+    flagged["SameDay"] = flagged["Timestamp"].dt.date == flagged["PrevTimestamp"].dt.date
+    flagged["PhysicallyImpossible"] = flagged["HoursBetween"] < flagged["FlightHoursNeeded"]
+    flagged["FlagReason"] = np.where(
+        flagged["PhysicallyImpossible"],
+        "Faster than a flight allows (time < FlightHoursNeeded)",
+        "Too far to drive in the time between logins (time < DriveHoursNeeded); only possible by flying",
+    )
+    names = employees.assign(EmployeeName=employees["FirstName"] + " " + employees["LastName"])
+    flagged = flagged.merge(names[["UserName", "EmployeeName"]], on="UserName", how="left")
+    flagged = flagged.sort_values(["UserName", "Timestamp", "LogEntry"])
+
+    out = pd.DataFrame({
+        "UserName": flagged["UserName"],
+        "EmployeeName": flagged["EmployeeName"],
+        "PrevLogEntry": flagged["PrevLogEntry"].astype(int),
+        "PrevDateTime": flagged["PrevTimestamp"].dt.strftime("%Y-%m-%d %H:%M:%S"),
+        "PrevLoginSuccess": flagged["PrevLoginSuccess"],
+        "PrevIPAddress": flagged["PrevIPAddress"],
+        "PrevState": flagged["PrevState"],
+        "PrevLatitude": flagged["PrevLatitude"],
+        "PrevLongitude": flagged["PrevLongitude"],
+        "LogEntry": flagged["LogEntry"],
+        "DateTime": flagged["Timestamp"].dt.strftime("%Y-%m-%d %H:%M:%S"),
+        "LoginSuccess": flagged["LoginSuccess"],
+        "IPAddress": flagged["IPAddress"],
+        "State": flagged["State"],
+        "Latitude": flagged["Latitude"],
+        "Longitude": flagged["Longitude"],
+        "DistanceMiles": flagged["DistanceMiles"].round(1),
+        "HoursBetween": flagged["HoursBetween"].round(2),
+        "ImpliedMPH": flagged["ImpliedMPH"].round(1),
+        "DriveHoursNeeded": flagged["DriveHoursNeeded"].round(2),
+        "FlightHoursNeeded": flagged["FlightHoursNeeded"].round(2),
+        "SameDay": flagged["SameDay"],
+        "PhysicallyImpossible": flagged["PhysicallyImpossible"],
+        "FlagReason": flagged["FlagReason"],
+    })
+    out_path = ROOT / "distance_flags.csv"
+    out.to_csv(out_path, index=False)
+
+    n_flag = len(out)
+    n_same = int(out["SameDay"].sum())
+    n_impossible = int(out["PhysicallyImpossible"].sum())
+    n_moved = int(moved.sum())
+    moved_same_day = int((moved & (pairs["Timestamp"].dt.date == pairs["PrevTimestamp"].dt.date)).sum())
+
+    lines = [
+        "## Travel distance between consecutive U.S. logins",
+        "",
+        f"U.S. logins only ({len(us):,} attempts; {len(logins) - len(us):,} non-U.S. attempts excluded). "
+        f"Each username's attempts are ordered by date and time, giving **{len(pairs):,} consecutive pairs**. "
+        "Distance is the great-circle (haversine) distance between the two lat/long points.",
+        "",
+        "**Expectation.** A person can only be as far from their last login as they could "
+        "actually travel in the time between the two logins:",
+        "",
+        f"- Moves under {MIN_MOVE_MI} miles are ignored — lat/long are approximate, city-level points.",
+        f"- **Driving** at {DRIVE_MPH} mph: DriveHoursNeeded = miles ÷ {DRIVE_MPH}.",
+        f"- **Flying** at {FLIGHT_MPH} mph plus {FLIGHT_OVERHEAD_H} h for airports: "
+        f"FlightHoursNeeded = miles ÷ {FLIGHT_MPH} + {FLIGHT_OVERHEAD_H}.",
+        "- A pair is **flagged** when the time between logins is shorter than the drive would take "
+        "(they could not have driven it). It is **physically impossible** if the time is also "
+        "shorter than the flight would take.",
+        "",
+        f"- Pairs that moved {MIN_MOVE_MI}+ miles: {n_moved:,} ({moved_same_day:,} of them on the same day)",
+        f"- **Pairs flagged: {n_flag:,}**",
+        f"- **Flagged pairs on the same day: {n_same:,}**",
+        f"- Flagged pairs that are physically impossible (faster than a flight): {n_impossible:,}",
+        f"- Full list in [`{out_path.name}`]({out_path.name}).",
+        "",
+    ]
+    if n_flag:
+        by_user = (
+            flagged.groupby(["UserName", "EmployeeName"], dropna=False)
+            .agg(Pairs=("LogEntry", "size"),
+                 Routes=("State", lambda s: ", ".join(sorted(
+                     {f"{a} → {b}" for a, b in zip(flagged.loc[s.index, 'PrevState'], s)}))),
+                 MinHours=("HoursBetween", "min"), MaxMPH=("ImpliedMPH", "max"),
+                 MedMiles=("DistanceMiles", "median"))
+            .reset_index().sort_values("Pairs", ascending=False)
+        )
+        lines += [
+            "| UserName | EmployeeName | Flagged pairs | Routes | Median miles | Shortest gap (h) | Highest implied mph |",
+            "|---|---|---:|---|---:|---:|---:|",
+        ]
+        for r in by_user.itertuples(index=False):
+            lines.append(
+                f"| {r.UserName} | {r.EmployeeName if pd.notna(r.EmployeeName) else '_(null)_'} | "
+                f"{r.Pairs} | {r.Routes} | {r.MedMiles:,.0f} | {r.MinHours:.1f} | {r.MaxMPH:.0f} |"
+            )
+        lines.append("")
+        # Context for each flagged user: how often do they switch states at all?
+        for user in by_user["UserName"]:
+            u = us[us["UserName"] == user]
+            st = u["State"].to_numpy()
+            switches = int((st[1:] != st[:-1]).sum())
+            per_day = u.groupby("Date")["State"].nunique()
+            lines.append(
+                f"- **{user}:** logs in from {u['State'].nunique()} states "
+                f"({', '.join(f'{s} {n:,}' for s, n in u['State'].value_counts().items())}); "
+                f"switches state {switches} times between consecutive logins; "
+                f"{int((per_day > 1).sum())} of {len(per_day)} active days have more than one state."
+            )
+        lines.append("")
+    return lines
+
+
+# --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
 def main() -> None:
@@ -654,6 +806,7 @@ def main() -> None:
     out += non_employee_logins(logins, employees)
     out += missing_log_entries(logins)
     out += holiday_logins(logins)
+    out += travel_distance_flags(logins, employees)
 
     FACTS.write_text("\n".join(out), encoding="utf-8")
     print(f"Wrote {FACTS.relative_to(ROOT)}")

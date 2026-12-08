@@ -208,3 +208,26 @@ Usernames who most often **disappear on gap days** (share of days present in the
 Chart: y-axis capped at 1,434 so the small bars stay readable; a bar cut off at the cap is marked with a break and labeled with its true total.
 
 - **Independence Day:** 8,444 of 8,533 attempts came from outside the US — countries: North Korea (8,444); usernames targeted: EJeanneau51 (8,444). Without them, 89 attempts remain.
+
+## Travel distance between consecutive U.S. logins
+
+U.S. logins only (1,282,459 attempts; 9,721 non-U.S. attempts excluded). Each username's attempts are ordered by date and time, giving **1,281,988 consecutive pairs**. Distance is the great-circle (haversine) distance between the two lat/long points.
+
+**Expectation.** A person can only be as far from their last login as they could actually travel in the time between the two logins:
+
+- Moves under 50 miles are ignored — lat/long are approximate, city-level points.
+- **Driving** at 65 mph: DriveHoursNeeded = miles ÷ 65.
+- **Flying** at 500 mph plus 3 h for airports: FlightHoursNeeded = miles ÷ 500 + 3.
+- A pair is **flagged** when the time between logins is shorter than the drive would take (they could not have driven it). It is **physically impossible** if the time is also shorter than the flight would take.
+
+- Pairs that moved 50+ miles: 1,512 (0 of them on the same day)
+- **Pairs flagged: 46**
+- **Flagged pairs on the same day: 0**
+- Flagged pairs that are physically impossible (faster than a flight): 0
+- Full list in [`distance_flags.csv`](distance_flags.csv).
+
+| UserName | EmployeeName | Flagged pairs | Routes | Median miles | Shortest gap (h) | Highest implied mph |
+|---|---|---:|---|---:|---:|---:|
+| MPiddlesden66 | Marney Piddlesden | 46 | California → Illinois, Illinois → California | 1,782 | 8.1 | 219 |
+
+- **MPiddlesden66:** logs in from 2 states (Illinois 1,605, California 1,202); switches state 67 times between consecutive logins; 0 of 134 active days have more than one state.
