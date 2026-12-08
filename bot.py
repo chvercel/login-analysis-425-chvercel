@@ -744,6 +744,67 @@ def travel_distance_flags(logins: pd.DataFrame, employees: pd.DataFrame) -> list
         f"- Full list in [`{out_path.name}`]({out_path.name}).",
         "",
     ]
+    # Chart: every pair that moved MIN_MOVE_MI+ (grey = ordinary, red = flagged),
+    # time on x (log scale) and distance on y, with the drive and flight limits
+    # drawn as lines so the zone each pair falls in is visible at a glance.
+    mv = pairs[moved]
+    ok = mv[mv["HoursBetween"] >= mv["DriveHoursNeeded"]]
+    fig, ax = plt.subplots(figsize=(9.5, 5.8))
+    x_lo, x_hi = 1, max(200, mv["HoursBetween"].max() * 1.2)
+    y_hi = max(2000, mv["DistanceMiles"].max() * 1.45)
+    hrs = np.geomspace(x_lo, x_hi, 400)
+    drive = DRIVE_MPH * hrs
+    flight = np.clip(FLIGHT_MPH * (hrs - FLIGHT_OVERHEAD_H), 0, None)
+    ax.fill_between(hrs, np.maximum(drive, flight), y_hi, color="#c0392b", alpha=0.08, lw=0)
+    ax.fill_between(hrs, drive, np.maximum(drive, flight), color="#e67e22", alpha=0.12, lw=0)
+    ax.plot(hrs, drive, color="#566573", lw=1.2, ls="--",
+            label=f"Driving limit ({DRIVE_MPH} mph)")
+    ax.plot(hrs, flight, color="#c0392b", lw=1.2, ls=":",
+            label=f"Flight limit ({FLIGHT_MPH} mph + {FLIGHT_OVERHEAD_H} h airports)")
+    ax.scatter(ok["HoursBetween"], ok["DistanceMiles"], s=10, color="#aab7b8", alpha=0.6,
+               label=f"Ordinary pair — drivable in time ({len(ok):,})", zorder=2)
+    ax.scatter(flagged["HoursBetween"], flagged["DistanceMiles"], s=28, color="#c0392b",
+               edgecolor="white", linewidth=0.5, label=f"Flagged pair — needs a flight ({n_flag:,})",
+               zorder=3)
+    ax.axhline(MIN_MOVE_MI, color="#bdc3c7", lw=0.8)
+    ax.text(1.1, y_hi * 0.42, "Physically impossible\n(faster than a flight)", fontsize=8,
+            color="#c0392b", va="top")
+    ax.text(6.2, y_hi * 0.42, "Too far to drive —\nonly possible by flying", fontsize=8,
+            color="#a04000", va="top")
+    if n_flag:
+        top = flagged["UserName"].value_counts()
+        names_txt = ", ".join(f"{u} ({n})" for u, n in top.items())
+        cx, cy = flagged["HoursBetween"].median(), flagged["DistanceMiles"].median()
+        ax.annotate(f"All flagged pairs: {names_txt}\n(overnight Illinois ↔ California)",
+                    xy=(cx, cy), xytext=(cx * 2.4, cy * 0.62), fontsize=8, color="#c0392b",
+                    arrowprops=dict(arrowstyle="->", color="#c0392b", lw=0.8))
+    ax.set_xscale("log")
+    ax.set_xlim(x_lo, x_hi)
+    ax.set_ylim(0, y_hi)
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+    ax.set_xticks([1, 2, 4, 8, 12, 24, 48, 96, 168])
+    ax.set_xlabel("Hours since the user's previous U.S. login (log scale)")
+    ax.set_ylabel("Distance from previous login (miles)")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
+    ax.set_title(f"Distance vs. time between consecutive U.S. logins (pairs that moved {MIN_MOVE_MI}+ miles)")
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(loc="upper right", fontsize=8, frameon=False)
+    fig.tight_layout()
+    CHARTS.mkdir(exist_ok=True)
+    chart_path = CHARTS / "distance_vs_time_between_logins.png"
+    fig.savefig(chart_path, dpi=150)
+    plt.close(fig)
+    lines += [
+        f"![Distance vs. time between consecutive U.S. logins]({chart_path.relative_to(ROOT).as_posix()})",
+        "",
+        "Chart: each dot is one pair of consecutive logins that moved "
+        f"{MIN_MOVE_MI}+ miles. Dots above the dashed driving line could not have been driven in "
+        "the time available (flagged, red); dots above the dotted flight line would be physically "
+        "impossible. The further up and left a dot sits, the less reasonable the pair. "
+        f"The thin grey line near the bottom is the {MIN_MOVE_MI}-mile minimum.",
+        "",
+    ]
+
     if n_flag:
         by_user = (
             flagged.groupby(["UserName", "EmployeeName"], dropna=False)

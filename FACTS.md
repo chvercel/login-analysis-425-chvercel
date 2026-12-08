@@ -226,6 +226,10 @@ U.S. logins only (1,282,459 attempts; 9,721 non-U.S. attempts excluded). Each us
 - Flagged pairs that are physically impossible (faster than a flight): 0
 - Full list in [`distance_flags.csv`](distance_flags.csv).
 
+![Distance vs. time between consecutive U.S. logins](charts/distance_vs_time_between_logins.png)
+
+Chart: each dot is one pair of consecutive logins that moved 50+ miles. Dots above the dashed driving line could not have been driven in the time available (flagged, red); dots above the dotted flight line would be physically impossible. The further up and left a dot sits, the less reasonable the pair. The thin grey line near the bottom is the 50-mile minimum.
+
 | UserName | EmployeeName | Flagged pairs | Routes | Median miles | Shortest gap (h) | Highest implied mph |
 |---|---|---:|---|---:|---:|---:|
 | MPiddlesden66 | Marney Piddlesden | 46 | California → Illinois, Illinois → California | 1,782 | 8.1 | 219 |
