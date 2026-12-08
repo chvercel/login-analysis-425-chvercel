@@ -842,6 +842,117 @@ def travel_distance_flags(logins: pd.DataFrame, employees: pd.DataFrame) -> list
 
 
 # --------------------------------------------------------------------------- #
+# Part 7 -- recorded time vs. log order (LogEntry)
+# --------------------------------------------------------------------------- #
+def log_order_vs_timestamps(logins: pd.DataFrame) -> list[str]:
+    """Does recorded time agree with LogEntry order?
+
+    LogEntry auto-increments per attempt, so it reflects the order the system
+    received attempts. A row is OUT OF ORDER if its recorded date+time is earlier
+    than some row with a lower LogEntry (i.e. below the running max time).
+    """
+    log = logins.sort_values("LogEntry").reset_index(drop=True)
+    log["Timestamp"] = pd.to_datetime(
+        log["Date"].dt.strftime("%Y-%m-%d") + " " + log["LoginTime"], format="%Y-%m-%d %H:%M:%S"
+    )
+    backward = log["Timestamp"].diff().dt.total_seconds() < 0
+    out_of_order = log["Timestamp"] < log["Timestamp"].cummax().shift()
+    ooo = log[out_of_order]
+
+    lines = [
+        "## Part 7 — Recorded time vs. log order",
+        "",
+        "LogEntry goes up by 1 for each new attempt, so ID order is the order the system received "
+        "attempts. Recorded date+time should therefore never go backwards in ID order.",
+        "",
+        f"- Places where time goes **backwards** from one LogEntry to the next: **{int(backward.sum()):,}**",
+        f"- Rows stamped **earlier than an attempt with a lower LogEntry** (out of order): **{len(ooo):,}**",
+    ]
+    if ooo.empty:
+        lines += ["", "Recorded time always agrees with log order.", ""]
+        return lines
+
+    by = ooo.groupby(["UserName", "Country"]).size().sort_values(ascending=False)
+    lines.append("- Out-of-order rows by username / country: "
+                 + "; ".join(f"`{u}` / {c}: {n:,}" for (u, c), n in by.items()))
+
+    # The group responsible: every attempt from the same username+country on that day.
+    top_user, top_country = by.index[0]
+    day = ooo["Date"].mode().iloc[0]
+    grp_mask = (log["UserName"] == top_user) & (log["Country"] == top_country) & (log["Date"] == day)
+    grp = log[grp_mask]
+    rest = log[~grp_mask]
+    rest_back = int((rest["Timestamp"].diff().dt.total_seconds() < 0).sum())
+    gaps = grp["Timestamp"].diff().dt.total_seconds().dropna()
+    day_rows = log[log["Date"] == day]
+    others_day = day_rows[~grp_mask[day_rows.index]]
+    # Where the group sits in ID order, in terms of the other users' recorded times.
+    implied = others_day.set_index("LogEntry")["Timestamp"].reindex(day_rows["LogEntry"]).ffill().bfill()
+    grp_implied = implied.loc[grp["LogEntry"]]
+    max_fail_streak = int(
+        (grp["LoginSuccess"] == "Failure").astype(int)
+        .groupby((grp["LoginSuccess"] != "Failure").cumsum()).sum().max()
+    )
+
+    lines += [
+        f"- Excluding `{top_user}`'s {len(grp):,} attempts from {top_country} on {day:%Y-%m-%d}, "
+        f"time goes backwards **{rest_back}** times in the rest of the log.",
+        "",
+        f"**`{top_user}` from {top_country}, {day:%Y-%m-%d}:**",
+        "",
+        f"- Attempts: {len(grp):,} ({(grp['LoginSuccess'] == 'Failure').sum():,} failed); "
+        f"from {grp['IPAddress'].nunique()} IP addresses.",
+        f"- Seconds between consecutive attempts: min {gaps.min():.0f}, median {gaps.median():.0f}, "
+        f"max {gaps.max():.0f} — a fixed machine rate.",
+        f"- Recorded time: {grp['Timestamp'].min():%H:%M:%S} to {grp['Timestamp'].max():%H:%M:%S} "
+        f"({(grp['Timestamp'].max() - grp['Timestamp'].min()).total_seconds() / 3600:.1f} h).",
+        f"- Position in log order: LogEntry {grp['LogEntry'].min():,} to {grp['LogEntry'].max():,}, "
+        f"interleaved with other users' attempts recorded from {grp_implied.min():%H:%M:%S} to "
+        f"{grp_implied.max():%H:%M:%S} "
+        f"({(grp_implied.max() - grp_implied.min()).total_seconds() / 3600:.1f} h).",
+        f"- Longest run of consecutive failures with no block: {max_fail_streak:,}.",
+        "",
+    ]
+
+    # Chart: that day's attempts, LogEntry (x) vs recorded time (y).
+    fig, ax = plt.subplots(figsize=(9.5, 5.2))
+    hours = lambda s: s.dt.hour + s.dt.minute / 60 + s.dt.second / 3600
+    ax.scatter(others_day["LogEntry"], hours(others_day["Timestamp"]), s=14, color="#3b6ea5",
+               label=f"All other attempts ({len(others_day):,})", zorder=3)
+    ax.scatter(grp["LogEntry"], hours(grp["Timestamp"]), s=2, color="#c0392b", alpha=0.5,
+               label=f"{top_user} from {top_country} ({len(grp):,})", zorder=2)
+    ax.set_xlabel(f"LogEntry (order the system received attempts) — {day:%Y-%m-%d}")
+    ax.set_ylabel("Recorded login time (hour of day)")
+    ax.set_yticks(range(0, 25, 3))
+    ax.set_ylim(0, 24)
+    ax.xaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
+    ax.set_title(f"Recorded time vs. log order on {day:%Y-%m-%d}: "
+                 "time should rise left to right")
+    ax.text(grp["LogEntry"].median(), hours(grp["Timestamp"]).max() + 0.6,
+            f"{len(grp):,} attempts exactly {gaps.median():.0f} s apart, stamped "
+            f"{grp['Timestamp'].min():%H:%M}–{grp['Timestamp'].max():%H:%M},\n"
+            f"but spread through the log among logins stamped "
+            f"{grp_implied.min():%H:%M}–{grp_implied.max():%H:%M}",
+            ha="center", va="bottom", fontsize=8, color="#c0392b")
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(loc="lower right", fontsize=8, frameon=False, markerscale=2)
+    fig.tight_layout()
+    CHARTS.mkdir(exist_ok=True)
+    chart_path = CHARTS / "log_order_vs_recorded_time.png"
+    fig.savefig(chart_path, dpi=150)
+    plt.close(fig)
+    lines += [
+        f"![Recorded time vs. log order]({chart_path.relative_to(ROOT).as_posix()})",
+        "",
+        "Chart: each dot is one attempt on that day. Normal attempts (blue) rise steadily — later "
+        "LogEntry, later time. The red band stays at the same early-morning times across the whole "
+        "day's LogEntry range, so its recorded times cannot be the times the system received them.",
+        "",
+    ]
+    return lines
+
+
+# --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
 def main() -> None:
@@ -868,6 +979,7 @@ def main() -> None:
     out += missing_log_entries(logins)
     out += holiday_logins(logins)
     out += travel_distance_flags(logins, employees)
+    out += log_order_vs_timestamps(logins)
 
     FACTS.write_text("\n".join(out), encoding="utf-8")
     print(f"Wrote {FACTS.relative_to(ROOT)}")

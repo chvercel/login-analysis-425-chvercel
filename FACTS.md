@@ -235,3 +235,24 @@ Chart: each dot is one pair of consecutive logins that moved 50+ miles. Dots abo
 | MPiddlesden66 | Marney Piddlesden | 46 | California → Illinois, Illinois → California | 1,782 | 8.1 | 219 |
 
 - **MPiddlesden66:** logs in from 2 states (Illinois 1,605, California 1,202); switches state 67 times between consecutive logins; 0 of 134 active days have more than one state.
+
+## Part 7 — Recorded time vs. log order
+
+LogEntry goes up by 1 for each new attempt, so ID order is the order the system received attempts. Recorded date+time should therefore never go backwards in ID order.
+
+- Places where time goes **backwards** from one LogEntry to the next: **88**
+- Rows stamped **earlier than an attempt with a lower LogEntry** (out of order): **8,421**
+- Out-of-order rows by username / country: `EJeanneau51` / North Korea: 8,421
+- Excluding `EJeanneau51`'s 8,444 attempts from North Korea on 2022-07-04, time goes backwards **0** times in the rest of the log.
+
+**`EJeanneau51` from North Korea, 2022-07-04:**
+
+- Attempts: 8,444 (8,444 failed); from 100 IP addresses.
+- Seconds between consecutive attempts: min 1, median 1, max 1 — a fixed machine rate.
+- Recorded time: 04:11:00 to 06:31:43 (2.3 h).
+- Position in log order: LogEntry 5,422,656 to 5,431,188, interleaved with other users' attempts recorded from 05:54:10 to 23:32:07 (17.6 h).
+- Longest run of consecutive failures with no block: 8,444.
+
+![Recorded time vs. log order](charts/log_order_vs_recorded_time.png)
+
+Chart: each dot is one attempt on that day. Normal attempts (blue) rise steadily — later LogEntry, later time. The red band stays at the same early-morning times across the whole day's LogEntry range, so its recorded times cannot be the times the system received them.
